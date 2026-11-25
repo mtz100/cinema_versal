@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "592489007277",
+    "project_id": "cinema-versal",
+    "storage_bucket": "cinema-versal.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:592489007277:android:05dcc7069ba22e08555e24",
+        "android_client_info": {
+          "package_name": "com.example.cinema_versal"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDFM0tCWaES-Ze8czmhJDhkHxRjwqvbn0s"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
