@@ -104,6 +104,13 @@ class AuthService {
     return UserModel.fromMap(doc.id, doc.data()!);
   }
 
+  Stream<UserModel?> watchUser(String uid) {
+    return _db.collection('users').doc(uid).snapshots().map((doc) {
+      if (!doc.exists || doc.data() == null) return null;
+      return UserModel.fromMap(doc.id, doc.data()!);
+    });
+  }
+
   // ---------- Error messages ----------
   String _mapError(String code) {
     switch (code) {

@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../core/theme/app_colors.dart';
-import '../../core/widgets/placeholder_screen.dart';
-import 'home/home_screen.dart'; // جديد
-import 'movies/all_movies_screen.dart'; // جديد
+import 'bookings/my_bookings_screen.dart';
+import 'home/home_screen.dart';
+import 'movies/all_movies_screen.dart';
 import 'profile_screen.dart';
 
 class UserShell extends StatefulWidget {
@@ -16,39 +15,44 @@ class UserShell extends StatefulWidget {
 class _UserShellState extends State<UserShell> {
   int _index = 0;
 
-  static const _titles = ['Cinema Versal', 'Movies', 'My Bookings', 'Profile'];
-
-  // IndexedStack keeps each tab's state alive when switching
-  final List<Widget> _pages = const [
-    HomeScreen(), // كان PlaceholderScreen
-    AllMoviesScreen(), // كان PlaceholderScreen
-    PlaceholderScreen(
-      title: 'My Bookings',
-      icon: Icons.confirmation_number_outlined,
-    ),
+  static const _pages = [
+    HomeScreen(),
+    AllMoviesScreen(),
+    MyBookingsScreen(),
     ProfileScreen(),
   ];
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(_titles[_index])),
-      body: IndexedStack(index: _index, children: _pages),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _index,
-        onTap: (i) => setState(() => _index = i),
-        type: BottomNavigationBarType.fixed,
-        backgroundColor: AppColors.surface,
-        selectedItemColor: AppColors.primary,
-        unselectedItemColor: AppColors.textSecondary,
-        items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
-          BottomNavigationBarItem(icon: Icon(Icons.movie), label: 'Movies'),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.confirmation_number),
-            label: 'Bookings',
+      body: SafeArea(
+        bottom: false,
+        child: IndexedStack(index: _index, children: _pages),
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _index,
+        onDestinationSelected: (index) => setState(() => _index = index),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'Home',
           ),
-          BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Profile'),
+          NavigationDestination(
+            icon: Icon(Icons.movie_outlined),
+            selectedIcon: Icon(Icons.movie),
+            label: 'Movies',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.confirmation_number_outlined),
+            selectedIcon: Icon(Icons.confirmation_number),
+            label: 'Tickets',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person),
+            label: 'Account',
+          ),
         ],
       ),
     );

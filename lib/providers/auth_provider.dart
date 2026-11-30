@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../models/user_model.dart';
@@ -10,6 +12,7 @@ class AuthProvider extends ChangeNotifier {
   bool _initializing = true;
   bool _isLoading = false;
   String? _error;
+  StreamSubscription<UserModel?>? _userSub;
 
   UserModel? get user => _user;
   bool get initializing => _initializing;
@@ -27,7 +30,7 @@ class AuthProvider extends ChangeNotifier {
       if (current != null) {
         final model = await _service.getUser(current.uid);
         if (model != null && model.isActive) {
-          _user = model;
+          _bind(model);
         } else {
           await _service.logout();
         }
@@ -41,7 +44,7 @@ class AuthProvider extends ChangeNotifier {
 
   Future<bool> login({required String email, required String password}) {
     return _run(() async {
-      _user = await _service.login(email: email, password: password);
+      _bind(await _service.login(email: email, password: password));
     });
   }
 
@@ -52,19 +55,42 @@ class AuthProvider extends ChangeNotifier {
     required String password,
   }) {
     return _run(() async {
-      _user = await _service.register(
-        username: username,
-        email: email,
-        phone: phone,
-        password: password,
+      _bind(
+        await _service.register(
+          username: username,
+          email: email,
+          phone: phone,
+          password: password,
+        ),
       );
     });
   }
 
   Future<void> logout() async {
+    await _userSub?.cancel();
+    _userSub = null;
     await _service.logout();
     _user = null;
     notifyListeners();
+  }
+
+  void _bind(UserModel model) {
+    _user = model;
+    _userSub?.cancel();
+    _userSub = _service.watchUser(model.uid).listen((fresh) async {
+      if (fresh == null || !fresh.isActive) {
+        await logout();
+        return;
+      }
+      _user = fresh;
+      notifyListeners();
+    });
+  }
+
+  @override
+  void dispose() {
+    _userSub?.cancel();
+    super.dispose();
   }
 
   // Shared helper: handles loading state and errors for login/register

@@ -8,27 +8,17 @@ class ShowtimeService {
       .collection('showtimes');
 
   Stream<List<ShowtimeModel>> watchShowtimes() {
-    return _col
-        .orderBy('dateTime', descending: false)
-        .snapshots()
-        .map(
-          (snap) => snap.docs
-              .map((d) => ShowtimeModel.fromMap(d.id, d.data()))
-              .toList(),
-        );
+    return _col.orderBy('dateTime').snapshots().map(_mapDocs);
   }
 
-  // عشان نجيب عروض فيلم معين لليوزر
   Stream<List<ShowtimeModel>> watchShowtimesForMovie(String movieId) {
-    // حل مؤقت: بنجيب كل العروض بدون فلترة بالفيلم
-    return _col
-        .orderBy('dateTime')
-        .snapshots()
-        .map(
-          (snap) => snap.docs
-              .map((d) => ShowtimeModel.fromMap(d.id, d.data()))
-              .toList(),
-        );
+    return _col.where('movieId', isEqualTo: movieId).snapshots().map((snap) {
+      final showtimes = _mapDocs(snap)
+          .where((showtime) => !showtime.isPast)
+          .toList();
+      showtimes.sort((a, b) => a.dateTime.compareTo(b.dateTime));
+      return showtimes;
+    });
   }
 
   Future<void> addShowtime(ShowtimeModel showtime) {
@@ -37,5 +27,13 @@ class ShowtimeService {
 
   Future<void> deleteShowtime(String id) {
     return _col.doc(id).delete();
+  }
+
+  List<ShowtimeModel> _mapDocs(
+    QuerySnapshot<Map<String, dynamic>> snap,
+  ) {
+    return snap.docs
+        .map((doc) => ShowtimeModel.fromMap(doc.id, doc.data()))
+        .toList();
   }
 }

@@ -33,11 +33,10 @@ class BookingModel {
       movieTitle: map['movieTitle'] ?? '',
       cinemaName: map['cinemaName'] ?? '',
       hallName: map['hallName'] ?? '',
-      showtimeDateTime:
-          (map['showtimeDateTime'] as Timestamp?)?.toDate() ?? DateTime.now(),
-      seats: List<String>.from(map['seats'] ?? []),
-      totalPrice: (map['totalPrice'] ?? 0).toDouble(),
-      createdAt: (map['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      showtimeDateTime: _asDateTime(map['showtimeDateTime']),
+      seats: _asStringList(map['seats']),
+      totalPrice: _asDouble(map['totalPrice']),
+      createdAt: _asDateTime(map['createdAt']),
     );
   }
 
@@ -53,5 +52,26 @@ class BookingModel {
       'totalPrice': totalPrice,
       'createdAt': Timestamp.fromDate(createdAt),
     };
+  }
+
+  static double _asDouble(dynamic value) {
+    if (value is num) return value.toDouble();
+    if (value is String) return double.tryParse(value.trim()) ?? 0;
+    return 0;
+  }
+
+  static DateTime _asDateTime(dynamic value) {
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    if (value is num) return DateTime.fromMillisecondsSinceEpoch(value.toInt());
+    if (value is String) {
+      return DateTime.tryParse(value) ?? DateTime.fromMillisecondsSinceEpoch(0);
+    }
+    return DateTime.fromMillisecondsSinceEpoch(0);
+  }
+
+  static List<String> _asStringList(dynamic value) {
+    if (value is Iterable) return value.map((item) => item.toString()).toList();
+    return const [];
   }
 }
