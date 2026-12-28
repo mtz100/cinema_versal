@@ -78,11 +78,13 @@ class CinemaHallsScreen extends StatelessWidget {
       body: StreamBuilder<List<HallModel>>(
         stream: service.watchHalls(cinema.id),
         builder: (context, snapshot) {
-          if (!snapshot.hasData)
+          if (!snapshot.hasData) {
             return const Center(child: CircularProgressIndicator());
+          }
           final halls = snapshot.data!;
-          if (halls.isEmpty)
+          if (halls.isEmpty) {
             return const Center(child: Text('No halls yet. Tap + to add one.'));
+          }
 
           return ListView.builder(
             padding: const EdgeInsets.all(16),

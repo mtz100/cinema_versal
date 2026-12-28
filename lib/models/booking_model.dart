@@ -54,6 +54,21 @@ class BookingModel {
     };
   }
 
+  BookingModel copyWith({String? id}) {
+    return BookingModel(
+      id: id ?? this.id,
+      userId: userId,
+      showtimeId: showtimeId,
+      movieTitle: movieTitle,
+      cinemaName: cinemaName,
+      hallName: hallName,
+      showtimeDateTime: showtimeDateTime,
+      seats: seats,
+      totalPrice: totalPrice,
+      createdAt: createdAt,
+    );
+  }
+
   static double _asDouble(dynamic value) {
     if (value is num) return value.toDouble();
     if (value is String) return double.tryParse(value.trim()) ?? 0;

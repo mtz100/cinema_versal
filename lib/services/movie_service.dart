@@ -7,15 +7,22 @@ class MovieService {
       .instance
       .collection('movies');
 
+  List<MovieModel> _mapDocs(QuerySnapshot<Map<String, dynamic>> snap) {
+    final list = snap.docs
+        .map((d) => MovieModel.fromMap(d.id, d.data()))
+        .toList();
+    list.sort((a, b) {
+      if (a.createdAt != null && b.createdAt != null) {
+        return b.createdAt!.compareTo(a.createdAt!);
+      }
+      return a.title.compareTo(b.title);
+    });
+    return list;
+  }
+
   // --- Admin functions ---
   Stream<List<MovieModel>> watchMovies() {
-    return _col
-        .orderBy('createdAt', descending: true)
-        .snapshots()
-        .map(
-          (snap) =>
-              snap.docs.map((d) => MovieModel.fromMap(d.id, d.data())).toList(),
-        );
+    return _col.snapshots().map(_mapDocs);
   }
 
   Future<void> addMovie(MovieModel movie) {
@@ -35,34 +42,22 @@ class MovieService {
 
   // --- User functions ---
   Stream<List<MovieModel>> watchFeaturedMovies() {
-    return _col
-        .where('isFeatured', isEqualTo: true)
-        .orderBy('createdAt', descending: true)
-        .snapshots()
-        .map(
-          (snap) =>
-              snap.docs.map((d) => MovieModel.fromMap(d.id, d.data())).toList(),
-        );
+    return watchAllMovies().map((all) {
+      final featured = all.where((m) => m.isFeatured).toList();
+      if (featured.isEmpty) return all.take(4).toList();
+      return featured;
+    });
   }
 
   Stream<List<MovieModel>> watchPopularMovies() {
-    return _col
-        .where('isPopular', isEqualTo: true)
-        .orderBy('createdAt', descending: true)
-        .snapshots()
-        .map(
-          (snap) =>
-              snap.docs.map((d) => MovieModel.fromMap(d.id, d.data())).toList(),
-        );
+    return watchAllMovies().map((all) {
+      final popular = all.where((m) => m.isPopular).toList();
+      if (popular.isEmpty) return all;
+      return popular;
+    });
   }
 
   Stream<List<MovieModel>> watchAllMovies() {
-    return _col
-        .orderBy('createdAt', descending: true)
-        .snapshots()
-        .map(
-          (snap) =>
-              snap.docs.map((d) => MovieModel.fromMap(d.id, d.data())).toList(),
-        );
+    return _col.snapshots().map(_mapDocs);
   }
 }

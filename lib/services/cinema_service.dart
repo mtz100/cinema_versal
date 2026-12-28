@@ -13,14 +13,10 @@ class CinemaService {
 
   // --- Cinemas ---
   Stream<List<CinemaModel>> watchCinemas() {
-    return _cinemasCol
-        .orderBy('city')
-        .snapshots()
-        .map(
-          (snap) => snap.docs
-              .map((d) => CinemaModel.fromMap(d.id, d.data()))
-              .toList(),
-        );
+    return _cinemasCol.snapshots().map(
+      (snap) =>
+          snap.docs.map((d) => CinemaModel.fromMap(d.id, d.data())).toList(),
+    );
   }
 
   Future<void> addCinema(CinemaModel cinema) {
@@ -50,10 +46,19 @@ class CinemaService {
     return _hallsCol.doc(id).delete();
   }
 
-  // --- Get Single Hall (جديد) ---
+  // --- Get Single Hall ---
   Future<HallModel?> getHallById(String hallId) async {
-    final doc = await _hallsCol.doc(hallId).get();
-    if (!doc.exists || doc.data() == null) return null;
-    return HallModel.fromMap(doc.id, doc.data()!);
+    final cleanId = hallId.trim();
+    if (cleanId.isEmpty) return null;
+    try {
+      final doc = await _hallsCol
+          .doc(cleanId)
+          .get()
+          .timeout(const Duration(seconds: 6));
+      if (!doc.exists || doc.data() == null) return null;
+      return HallModel.fromMap(doc.id, doc.data()!);
+    } catch (e) {
+      return null;
+    }
   }
 }

@@ -10,6 +10,8 @@ import '../../../models/showtime_model.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../services/booking_service.dart';
 import '../../../services/cinema_service.dart';
+import '../../../services/payment_service.dart';
+import '../payment/payment_screen.dart';
 
 class SeatSelectionScreen extends StatefulWidget {
   final ShowtimeModel showtime;
@@ -23,7 +25,36 @@ class SeatSelectionScreen extends StatefulWidget {
 class _SeatSelectionScreenState extends State<SeatSelectionScreen> {
   final Set<String> _selectedSeats = {};
   final BookingService _service = BookingService();
-  bool _saving = false;
+  late final Future<HallModel> _hallFuture;
+  late final Stream<List<String>> _bookedSeatsStream;
+  final bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _hallFuture = _loadHall();
+    _bookedSeatsStream = _service.watchBookedSeats(widget.showtime.id);
+  }
+
+  Future<HallModel> _loadHall() async {
+    final showtime = widget.showtime;
+    try {
+      if (showtime.hallId.trim().isNotEmpty) {
+        final hall = await CinemaService().getHallById(showtime.hallId);
+        if (hall != null) return hall;
+      }
+    } catch (_) {}
+    // Fallback if hall document is missing or not found in DB:
+    // Create a virtual hall matching showtime details so booking is never blocked!
+    return HallModel(
+      id: showtime.hallId.isNotEmpty ? showtime.hallId : 'standard-hall',
+      cinemaId: showtime.cinemaId,
+      name: showtime.hallName.isNotEmpty ? showtime.hallName : 'Main Hall',
+      totalSeats: 60,
+      rows: 6,
+      seatsPerRow: 10,
+    );
+  }
 
   void _toggleSeat(String seatId, List<String> bookedSeats) {
     if (bookedSeats.contains(seatId) || _saving) return;
@@ -43,66 +74,175 @@ class _SeatSelectionScreenState extends State<SeatSelectionScreen> {
 
     final seats = _selectedSeats.toList()..sort();
     final total = seats.length * widget.showtime.price;
+
+    // Show confirmation dialog
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Confirm tickets'),
-        content: Text(
-          '${widget.showtime.movieTitle}\n'
-          '${widget.showtime.cinemaName} · ${widget.showtime.hallName}\n'
-          '${AppFormat.dateTime(widget.showtime.dateTime)}\n\n'
-          'Seats: ${seats.join(', ')}\n'
-          'Total: ${AppFormat.money(total)}',
+        title: const Row(
+          children: [
+            Icon(Icons.confirmation_number_outlined, color: AppColors.gold),
+            SizedBox(width: 10),
+            Text('Confirm Tickets'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.showtime.movieTitle,
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${widget.showtime.cinemaName} · ${widget.showtime.hallName}',
+              style: const TextStyle(color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              AppFormat.dateTime(widget.showtime.dateTime),
+              style: const TextStyle(color: AppColors.textSecondary),
+            ),
+            const Divider(height: 20),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('Selected Seats:'),
+                Text(
+                  seats.join(', '),
+                  style: const TextStyle(
+                    color: AppColors.gold,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('Total Amount:'),
+                Text(
+                  AppFormat.money(total),
+                  style: const TextStyle(
+                    color: AppColors.gold,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 16,
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Back'),
           ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Pay & book'),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.gold,
+              foregroundColor: Colors.black,
+            ),
+            onPressed: () {
+              Navigator.pop(ctx, true);
+            },
+            child: const Text('Proceed to Payment'),
           ),
         ],
       ),
     );
     if (confirmed != true || !mounted) return;
 
-    setState(() => _saving = true);
-    try {
-      final booking = BookingModel(
-        userId: user.uid,
-        showtimeId: widget.showtime.id,
-        movieTitle: widget.showtime.movieTitle,
-        cinemaName: widget.showtime.cinemaName,
-        hallName: widget.showtime.hallName,
-        showtimeDateTime: widget.showtime.dateTime,
-        seats: seats,
-        totalPrice: total,
-        createdAt: DateTime.now(),
-      );
-      await _service.bookSeats(
-        showtimeId: widget.showtime.id,
-        userId: user.uid,
-        selectedSeats: seats,
-        bookingData: booking,
-      );
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Tickets booked. See you at the screen.'),
-          backgroundColor: AppColors.success,
+    // Create booking model for payment screen
+    final booking = BookingModel(
+      userId: user.uid,
+      showtimeId: widget.showtime.id,
+      movieTitle: widget.showtime.movieTitle,
+      cinemaName: widget.showtime.cinemaName,
+      hallName: widget.showtime.hallName,
+      showtimeDateTime: widget.showtime.dateTime,
+      seats: seats,
+      totalPrice: total,
+      createdAt: DateTime.now(),
+    );
+
+    // Navigate to payment screen
+    if (mounted) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => PaymentScreen(
+            booking: booking,
+            selectedSeats: seats,
+            totalPrice: total,
+            bookingDateTime: widget.showtime.dateTime,
+          ),
         ),
       );
-      Navigator.pop(context);
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$error'), backgroundColor: AppColors.error),
-      );
-    } finally {
-      if (mounted) setState(() => _saving = false);
     }
+  }
+
+  /// Shows a toast when booking fails due to seat already booked
+  void _showBookingError(String error) {
+    if (error.contains('was just booked') || error.contains('already booked')) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              const Icon(Icons.error_outline, color: AppColors.error),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  error,
+                  style: const TextStyle(fontSize: 13),
+                ),
+              ),
+            ],
+          ),
+          backgroundColor: AppColors.error,
+          duration: const Duration(seconds: 4),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              const Icon(Icons.error_outline, color: AppColors.error),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(error),
+              ),
+            ],
+          ),
+          backgroundColor: AppColors.error,
+          duration: const Duration(seconds: 4),
+        ),
+      );
+    }
+  }
+
+  /// Shows a toast/message when user tries to book but seat is already taken
+  void _showSeatAlreadyBooked(String seatId) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            const Icon(Icons.error_outline, color: AppColors.error),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Seat $seatId is already booked. Please select another seat.',
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: AppColors.error,
+        duration: const Duration(seconds: 4),
+      ),
+    );
   }
 
   @override
@@ -115,28 +255,47 @@ class _SeatSelectionScreenState extends State<SeatSelectionScreen> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(showtime.movieTitle, style: const TextStyle(fontSize: 16)),
             Text(
-              '${showtime.cinemaName} · ${AppFormat.time(showtime.dateTime)}',
+              showtime.movieTitle,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            ),
+            Text(
+              '${showtime.cinemaName} · ${showtime.hallName} · ${AppFormat.time(showtime.dateTime)}',
               style: const TextStyle(
                 fontSize: 12,
                 color: AppColors.textSecondary,
-                fontWeight: FontWeight.w500,
               ),
             ),
           ],
         ),
       ),
-      body: FutureBuilder<HallModel?>(
-        future: CinemaService().getHallById(showtime.hallId),
+      body: FutureBuilder<HallModel>(
+        future: _hallFuture,
         builder: (context, hallSnapshot) {
           if (hallSnapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircularProgressIndicator(color: AppColors.gold),
+                  SizedBox(height: 12),
+                  Text(
+                    'Loading theater layout...',
+                    style: TextStyle(color: AppColors.textSecondary),
+                  ),
+                ],
+              ),
+            );
           }
-          final hall = hallSnapshot.data;
-          if (hall == null) {
-            return const Center(child: Text('This hall could not be found'));
-          }
+          final hall =
+              hallSnapshot.data ??
+              HallModel(
+                cinemaId: showtime.cinemaId,
+                name: showtime.hallName,
+                totalSeats: 60,
+                rows: 6,
+                seatsPerRow: 10,
+              );
 
           return Column(
             children: [
@@ -144,12 +303,11 @@ class _SeatSelectionScreenState extends State<SeatSelectionScreen> {
               const SeatLegend(),
               Expanded(
                 child: StreamBuilder<List<String>>(
-                  stream: _service.watchBookedSeats(showtime.id),
+                  stream: _bookedSeatsStream,
                   builder: (context, snapshot) {
-                    if (snapshot.hasError) {
-                      return Center(child: Text('Error: ${snapshot.error}'));
-                    }
-                    final booked = snapshot.data ?? showtime.bookedSeats;
+                    final booked =
+                        (snapshot.hasData ? snapshot.data : null) ??
+                        showtime.bookedSeats;
                     return SeatMap(
                       hall: hall,
                       booked: booked.toSet(),
@@ -159,11 +317,25 @@ class _SeatSelectionScreenState extends State<SeatSelectionScreen> {
                   },
                 ),
               ),
+
+              // Bottom Booking Summary Card
               Container(
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   color: AppColors.surface,
-                  border: Border(top: BorderSide(color: AppColors.outline)),
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(24),
+                  ),
+                  border: const Border(
+                    top: BorderSide(color: AppColors.outline),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.4),
+                      blurRadius: 20,
+                      offset: const Offset(0, -4),
+                    ),
+                  ],
                 ),
                 child: SafeArea(
                   top: false,
@@ -177,35 +349,64 @@ class _SeatSelectionScreenState extends State<SeatSelectionScreen> {
                             Text(
                               _selectedSeats.isEmpty
                                   ? 'Select your seats'
-                                  : (_selectedSeats.toList()..sort()).join(', '),
+                                  : 'Seats: ${(_selectedSeats.toList()..sort()).join(", ")}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontWeight: FontWeight.w700),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 15,
+                              ),
                             ),
+                            const SizedBox(height: 2),
                             Text(
                               _selectedSeats.isEmpty
-                                  ? AppFormat.money(showtime.price)
-                                  : '${_selectedSeats.length} seats · ${AppFormat.money(total)}',
+                                  ? '${AppFormat.money(showtime.price)} / seat'
+                                  : '${_selectedSeats.length} seats · Total: ${AppFormat.money(total)}',
                               style: const TextStyle(
-                                color: AppColors.textSecondary,
-                                fontSize: 12,
+                                color: AppColors.gold,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
                               ),
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      FilledButton(
+                      const SizedBox(width: 14),
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          minimumSize: const Size(100, 48),
+                          backgroundColor: _selectedSeats.isEmpty
+                              ? AppColors.surfaceHigh
+                              : AppColors.primary,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 22,
+                            vertical: 14,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          elevation: _selectedSeats.isEmpty ? 0 : 6,
+                        ),
                         onPressed: _selectedSeats.isEmpty || _saving
                             ? null
                             : _confirmBooking,
                         child: _saving
                             ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
                               )
-                            : const Text('Book'),
+                            : const Text(
+                                'Book Seats',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
                       ),
                     ],
                   ),

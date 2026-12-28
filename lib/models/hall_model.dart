@@ -16,13 +16,23 @@ class HallModel {
   });
 
   factory HallModel.fromMap(String id, Map<String, dynamic> map) {
+    final rawTotal = (map['totalSeats'] ?? 0).toInt();
+    final rawRows = (map['rows'] ?? 0).toInt();
+    final rawSeats = (map['seatsPerRow'] ?? 0).toInt();
+
+    final totalSeats = rawTotal > 0 ? rawTotal : 50;
+    final rows = rawRows > 0 ? rawRows : (totalSeats / 10).ceil().clamp(1, 26);
+    final seatsPerRow = rawSeats > 0 ? rawSeats : (totalSeats / rows).ceil().clamp(1, 20);
+
     return HallModel(
       id: id,
       cinemaId: map['cinemaId'] ?? '',
-      name: map['name'] ?? '',
-      totalSeats: (map['totalSeats'] ?? 0).toInt(),
-      rows: (map['rows'] ?? 0).toInt(),
-      seatsPerRow: (map['seatsPerRow'] ?? 0).toInt(),
+      name: (map['name'] ?? '').toString().trim().isNotEmpty
+          ? map['name'].toString().trim()
+          : 'Standard Hall',
+      totalSeats: totalSeats,
+      rows: rows,
+      seatsPerRow: seatsPerRow,
     );
   }
 

@@ -1,0 +1,77 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function isAdmin() { return signedIn() && me().role == 'admin'; }
+
+    // Users: a user can create ONLY a normal, active account for themself.
+    // Nobody except an admin can change status, and admin accounts (including self)
+    // cannot be modified or deleted from any client.
+    match /users/{uid} {
+      function isValidNewUser() {
+        let data = request.resource.data;
+        return data.keys().hasOnly(['username', 'email', 'phone', 'role', 'status', 'createdAt'])
+               && data.keys().hasAll(['username', 'email', 'phone', 'role', 'status', 'createdAt'])
+               && data.username is string && data.username.size() > 0 && data.username.size() <= 100
+               && data.email is string && data.email.size() > 0 && data.email.size() <= 254
+               && data.phone is string && data.phone.size() > 0 && data.phone.size() <= 30
+               && data.role == 'user'
+               && data.status == 'active'
+               && data.createdAt is timestamp;
+      }
+
+      function isValidUserStatusUpdate() {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+               && request.resource.data.status is string
+               && request.resource.data.status in ['active', 'disabled']
+               && request.resource.data.role == resource.data.role;
+      }
+
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if signedIn() && request.auth.uid == uid
+                    && isValidNewUser();
+      allow update: if isAdmin()
+                    && request.auth.uid != uid
+                    && resource.data.role != 'admin'
+                    && isValidUserStatusUpdate(); // role changed only from the Firebase console
+      allow delete: if false;
+    }
+
+    match /phones/{phone} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // Catalog: everyone signed in reads, only admin writes
+    match /movies/{id}  { allow read: if signedIn(); allow write: if isAdmin(); }
+    match /cinemas/{id} { allow read: if signedIn(); allow write: if isAdmin(); }
+    match /halls/{id}   { allow read: if signedIn(); allow write: if isAdmin(); }
+
+    // Showtimes: admin writes everything; a user may ONLY append seats (booking / cancel)
+    match /showtimes/{id} {
+      allow read: if signedIn();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin()
+                    || (signedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bookedSeats']));
+    }
+
+    match /bookings/{id} {
+      allow read: if signedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
+      allow delete: if signedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow update: if false;
+    }
+
+    // Payments: users can create, read, update, and delete their own payments
+    // Admins can do everything
+    match /payments/{id} {
+      allow read: if signedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
+      allow update: if signedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow delete: if signedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+    }
+  }
+}

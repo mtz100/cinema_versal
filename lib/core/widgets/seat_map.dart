@@ -24,51 +24,63 @@ class SeatMap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final effectiveRows = hall.rows > 0 ? hall.rows : 6;
+    final effectiveSeatsPerRow = hall.seatsPerRow > 0 ? hall.seatsPerRow : 10;
+    const seatSize = 30.0;
+    const labelWidth = 24.0;
+
     return Column(
       children: [
         const _ScreenGlow(),
-        const SizedBox(height: 18),
+        const SizedBox(height: 16),
         Expanded(
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final labelWidth = 22.0;
-              final gap = 4.0;
-              final available = constraints.maxWidth - 32 - labelWidth;
-              final seat = ((available - gap * hall.seatsPerRow) / hall.seatsPerRow)
-                  .clamp(16.0, 34.0);
-              return ListView.builder(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                itemCount: hall.rows,
-                itemBuilder: (context, rowIndex) {
-                  final row = rowLabel(rowIndex);
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 3),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+              return Center(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.vertical,
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        SizedBox(
-                          width: labelWidth,
-                          child: Text(
-                            row,
-                            style: const TextStyle(
-                              color: AppColors.gold,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
+                        for (int r = 0; r < effectiveRows; r++) ...[
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 3.5),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                SizedBox(
+                                  width: labelWidth,
+                                  child: Text(
+                                    rowLabel(r),
+                                    style: const TextStyle(
+                                      color: AppColors.gold,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                                for (int c = 0; c < effectiveSeatsPerRow; c++) ...[
+                                  _Seat(
+                                    id: '${rowLabel(r)}${c + 1}',
+                                    size: seatSize,
+                                    booked: booked.contains('${rowLabel(r)}${c + 1}'),
+                                    selected: selected.contains('${rowLabel(r)}${c + 1}'),
+                                    onToggle: onToggle,
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
-                        ),
-                        for (var col = 0; col < hall.seatsPerRow; col++)
-                          _Seat(
-                            id: '$row${col + 1}',
-                            size: seat,
-                            booked: booked.contains('$row${col + 1}'),
-                            selected: selected.contains('$row${col + 1}'),
-                            onToggle: onToggle,
-                          ),
+                        ],
                       ],
                     ),
-                  );
-                },
+                  ),
+                ),
               );
             },
           ),
@@ -95,16 +107,24 @@ class _Seat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = booked
-        ? const Color(0xFF3A3542)
-        : selected
-        ? AppColors.gold
-        : AppColors.surfaceHigh;
-    final border = selected
-        ? AppColors.gold
-        : booked
-        ? Colors.transparent
-        : AppColors.outline;
+    final Color color;
+    final Color borderColor;
+    final Color iconColor;
+
+    if (booked) {
+      color = const Color(0xFF2A2533);
+      borderColor = const Color(0xFF3D3648);
+      iconColor = const Color(0xFF55505E);
+    } else if (selected) {
+      color = AppColors.gold;
+      borderColor = AppColors.goldLight;
+      iconColor = const Color(0xFF1A1206);
+    } else {
+      // Available seat — clearly visible
+      color = const Color(0xFF2C2640);
+      borderColor = const Color(0xFF5A5070);
+      iconColor = const Color(0xFFB0A5C0);
+    }
 
     return Padding(
       padding: const EdgeInsets.all(2),
@@ -117,7 +137,7 @@ class _Seat extends StatelessWidget {
           decoration: BoxDecoration(
             color: color,
             borderRadius: BorderRadius.circular(7),
-            border: Border.all(color: border),
+            border: Border.all(color: borderColor, width: 1.2),
             boxShadow: selected
                 ? [
                     BoxShadow(
@@ -129,11 +149,11 @@ class _Seat extends StatelessWidget {
           ),
           child: Center(
             child: Text(
-              '${int.tryParse(id.replaceAll(RegExp(r'[A-Z]|R'), '')) ?? ''}',
+              id.replaceAll(RegExp(r'[^0-9]'), ''),
               style: TextStyle(
                 fontSize: size < 22 ? 8 : 10,
                 fontWeight: FontWeight.w700,
-                color: selected ? const Color(0xFF1A1206) : AppColors.textSecondary,
+                color: iconColor,
               ),
             ),
           ),
@@ -198,11 +218,11 @@ class SeatLegend extends StatelessWidget {
     return const Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        _LegendDot(color: AppColors.surfaceHigh, label: 'Open'),
+        _LegendDot(color: Color(0xFF2C2640), label: 'Open'),
         SizedBox(width: 16),
         _LegendDot(color: AppColors.gold, label: 'Yours'),
         SizedBox(width: 16),
-        _LegendDot(color: Color(0xFF3A3542), label: 'Taken'),
+        _LegendDot(color: Color(0xFF2A2533), label: 'Taken'),
       ],
     );
   }
@@ -219,11 +239,17 @@ class _LegendDot extends StatelessWidget {
     return Row(
       children: [
         Container(
-          width: 12,
-          height: 12,
+          width: 14,
+          height: 14,
           decoration: BoxDecoration(
             color: color,
-            borderRadius: BorderRadius.circular(3),
+            borderRadius: BorderRadius.circular(4),
+            border: Border.all(
+              color: color == AppColors.gold
+                  ? AppColors.goldLight
+                  : const Color(0xFF5A5070),
+              width: 1.2,
+            ),
           ),
         ),
         const SizedBox(width: 6),

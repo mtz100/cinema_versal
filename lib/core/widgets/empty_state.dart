@@ -6,12 +6,14 @@ class EmptyState extends StatelessWidget {
   final IconData icon;
   final String title;
   final String message;
+  final Widget? action;
 
   const EmptyState({
     super.key,
     required this.icon,
     required this.title,
     required this.message,
+    this.action,
   });
 
   @override
@@ -43,6 +45,10 @@ class EmptyState extends StatelessWidget {
               textAlign: TextAlign.center,
               style: const TextStyle(color: AppColors.textSecondary),
             ),
+            if (action != null) ...[
+              const SizedBox(height: 20),
+              action!,
+            ],
           ],
         ),
       ),

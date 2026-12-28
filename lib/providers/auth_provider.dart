@@ -28,18 +28,24 @@ class AuthProvider extends ChangeNotifier {
     try {
       final current = _service.currentUser;
       if (current != null) {
-        final model = await _service.getUser(current.uid);
+        final model = await _service
+            .getUser(current.uid)
+            .timeout(const Duration(seconds: 5));
         if (model != null && model.isActive) {
           _bind(model);
         } else {
           await _service.logout();
         }
       }
-    } catch (_) {
-      await _service.logout();
+    } catch (e) {
+      debugPrint('Restore session error: $e');
+      try {
+        await _service.logout();
+      } catch (_) {}
+    } finally {
+      _initializing = false;
+      notifyListeners();
     }
-    _initializing = false;
-    notifyListeners();
   }
 
   Future<bool> login({required String email, required String password}) {
@@ -77,14 +83,19 @@ class AuthProvider extends ChangeNotifier {
   void _bind(UserModel model) {
     _user = model;
     _userSub?.cancel();
-    _userSub = _service.watchUser(model.uid).listen((fresh) async {
-      if (fresh == null || !fresh.isActive) {
-        await logout();
-        return;
-      }
-      _user = fresh;
-      notifyListeners();
-    });
+    _userSub = _service.watchUser(model.uid).listen(
+      (fresh) async {
+        if (fresh == null || !fresh.isActive) {
+          await logout();
+          return;
+        }
+        _user = fresh;
+        notifyListeners();
+      },
+      onError: (e) {
+        debugPrint('watchUser stream error: $e');
+      },
+    );
   }
 
   @override
@@ -99,18 +110,19 @@ class AuthProvider extends ChangeNotifier {
     _error = null;
     notifyListeners();
 
-    var success = false;
     try {
       await action();
-      success = true;
+      _isLoading = false;
+      notifyListeners();
+      return true;
     } on AuthException catch (e) {
       _error = e.message;
-    } catch (_) {
-      _error = 'Something went wrong. Please try again';
+    } catch (e) {
+      _error = 'Operation failed. Please try again';
     }
 
     _isLoading = false;
     notifyListeners();
-    return success;
+    return false;
   }
 }

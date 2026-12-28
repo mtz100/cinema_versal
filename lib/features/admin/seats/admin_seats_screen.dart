@@ -82,13 +82,19 @@ class _SeatBoardScreen extends StatelessWidget {
       body: FutureBuilder<HallModel?>(
         future: CinemaService().getHallById(showtime.hallId),
         builder: (context, hallSnapshot) {
-          if (!hallSnapshot.hasData) {
-            if (hallSnapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            return const Center(child: Text('Hall not found'));
+          if (hallSnapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
           }
-          final hall = hallSnapshot.data!;
+          final hall = hallSnapshot.data ??
+              HallModel(
+                cinemaId: showtime.cinemaId,
+                name: showtime.hallName.isNotEmpty
+                    ? showtime.hallName
+                    : 'Main Hall',
+                totalSeats: 60,
+                rows: 6,
+                seatsPerRow: 10,
+              );
           return Column(
             children: [
               Padding(
@@ -102,9 +108,13 @@ class _SeatBoardScreen extends StatelessWidget {
               const SeatLegend(),
               Expanded(
                 child: StreamBuilder<List<String>>(
-                  stream: BookingService().watchBookedSeats(showtime.id),
+                  stream: BookingService().watchBookedSeats(
+                    showtime.id,
+                    includeBookings: true,
+                  ),
                   builder: (context, snapshot) {
-                    final booked = (snapshot.data ?? showtime.bookedSeats).toSet();
+                    final booked = (snapshot.data ?? showtime.bookedSeats)
+                        .toSet();
                     final open = hall.rows * hall.seatsPerRow - booked.length;
                     return Column(
                       children: [

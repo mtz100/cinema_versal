@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/trailer_launcher.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_text_field.dart';
 import '../../../models/movie_model.dart';
@@ -9,8 +10,9 @@ import '../../../services/movie_service.dart';
 
 class MovieFormScreen extends StatefulWidget {
   final MovieModel? movie; // null = add, not null = edit
+  final MovieService? movieService;
 
-  const MovieFormScreen({super.key, this.movie});
+  const MovieFormScreen({super.key, this.movie, this.movieService});
 
   @override
   State<MovieFormScreen> createState() => _MovieFormScreenState();
@@ -29,7 +31,7 @@ class _MovieFormScreenState extends State<MovieFormScreen> {
   ];
 
   final _formKey = GlobalKey<FormState>();
-  final _service = MovieService();
+  late final MovieService _service = widget.movieService ?? MovieService();
 
   late final TextEditingController _title;
   late final TextEditingController _description;
@@ -37,7 +39,10 @@ class _MovieFormScreenState extends State<MovieFormScreen> {
   late final TextEditingController _rating;
   late final TextEditingController _price;
   late final TextEditingController _posterUrl;
+  late final TextEditingController _coverUrl;
+  late final TextEditingController _trailerUrl;
   late String _genre;
+  late String _releaseStatus;
   late bool _isFeatured;
   late bool _isPopular;
 
@@ -55,7 +60,10 @@ class _MovieFormScreenState extends State<MovieFormScreen> {
     _rating = TextEditingController(text: m == null ? '' : '${m.rating}');
     _price = TextEditingController(text: m == null ? '' : '${m.price}');
     _posterUrl = TextEditingController(text: m?.posterUrl ?? '');
+    _coverUrl = TextEditingController(text: m?.coverUrl ?? '');
+    _trailerUrl = TextEditingController(text: m?.trailerUrl ?? '');
     _genre = _genres.contains(m?.genre) ? m!.genre : _genres.first;
+    _releaseStatus = m?.releaseStatus ?? MovieModel.statusNowShowing;
     _isFeatured = m?.isFeatured ?? false;
     _isPopular = m?.isPopular ?? false;
   }
@@ -68,6 +76,8 @@ class _MovieFormScreenState extends State<MovieFormScreen> {
     _rating.dispose();
     _price.dispose();
     _posterUrl.dispose();
+    _coverUrl.dispose();
+    _trailerUrl.dispose();
     super.dispose();
   }
 
@@ -85,8 +95,12 @@ class _MovieFormScreenState extends State<MovieFormScreen> {
         rating: double.parse(_rating.text.trim()),
         price: double.parse(_price.text.trim()),
         posterUrl: _posterUrl.text.trim(),
+        coverUrl: _coverUrl.text.trim(),
+        trailerUrl: _trailerUrl.text.trim(),
+        releaseStatus: _releaseStatus,
         isFeatured: _isFeatured,
         isPopular: _isPopular,
+        createdAt: widget.movie?.createdAt,
       );
 
       if (_isEdit) {
@@ -107,44 +121,56 @@ class _MovieFormScreenState extends State<MovieFormScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
-  Widget _posterPreview() {
-    final url = _posterUrl.text.trim();
+  Widget _imagePreview({
+    required String url,
+    required double width,
+    required double height,
+    required String placeholderLabel,
+    required IconData placeholderIcon,
+  }) {
     Widget child;
     if (url.startsWith('http')) {
       child = CachedNetworkImage(
         imageUrl: url,
         fit: BoxFit.cover,
-        placeholder: (_, __) =>
+        memCacheWidth: 720,
+        maxWidthDiskCache: 1080,
+        placeholder: (context, url) =>
             const Center(child: CircularProgressIndicator(strokeWidth: 2)),
-        errorWidget: (_, __, ___) => const Center(
+        errorWidget: (context, url, error) => const Center(
           child: Icon(
             Icons.broken_image_outlined,
-            size: 40,
+            size: 36,
             color: AppColors.textSecondary,
           ),
         ),
       );
     } else {
-      child = const Column(
+      child = Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.image_outlined, size: 40, color: AppColors.textSecondary),
-          SizedBox(height: 8),
+          Icon(placeholderIcon, size: 32, color: AppColors.textSecondary),
+          const SizedBox(height: 6),
           Text(
-            'Poster preview',
-            style: TextStyle(color: AppColors.textSecondary),
+            placeholderLabel,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 12,
+            ),
           ),
         ],
       );
     }
 
     return Container(
-      height: 220,
-      width: 150,
+      height: height,
+      width: width,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.outline),
       ),
       child: child,
     );
@@ -170,14 +196,37 @@ class _MovieFormScreenState extends State<MovieFormScreen> {
             key: _formKey,
             child: Column(
               children: [
-                _posterPreview(),
-                const SizedBox(height: 24),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    _imagePreview(
+                      url: _posterUrl.text.trim(),
+                      width: 118,
+                      height: 170,
+                      placeholderLabel: 'Poster\n(Outside)',
+                      placeholderIcon: Icons.portrait_outlined,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: _imagePreview(
+                        url: _coverUrl.text.trim(),
+                        width: double.infinity,
+                        height: 130,
+                        placeholderLabel: 'Cover\n(Booking Page)',
+                        placeholderIcon: Icons.panorama_outlined,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 22),
                 TextFormField(
                   controller: _posterUrl,
                   keyboardType: TextInputType.url,
                   onChanged: (_) => setState(() {}),
                   decoration: const InputDecoration(
                     labelText: 'Poster image URL',
+                    hintText: 'Shown on movie cards (outside)',
                     prefixIcon: Icon(Icons.link),
                   ),
                   validator: (v) {
@@ -185,6 +234,43 @@ class _MovieFormScreenState extends State<MovieFormScreen> {
                     if (url.isEmpty) return 'Poster URL is required';
                     if (!url.startsWith('http')) {
                       return 'Enter a valid link starting with http';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _coverUrl,
+                  keyboardType: TextInputType.url,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: 'Cover image URL (optional)',
+                    hintText: 'Shown inside booking details page',
+                    prefixIcon: Icon(Icons.panorama_outlined),
+                  ),
+                  validator: (v) {
+                    final url = v?.trim() ?? '';
+                    if (url.isEmpty) return null;
+                    if (TrailerLauncher.parseHttpUri(url) == null) {
+                      return 'Enter a valid http/https cover link';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _trailerUrl,
+                  keyboardType: TextInputType.url,
+                  decoration: const InputDecoration(
+                    labelText: 'Trailer URL (optional)',
+                    hintText: 'https://youtube.com/watch?v=...',
+                    prefixIcon: Icon(Icons.play_circle_outline),
+                  ),
+                  validator: (v) {
+                    final url = v?.trim() ?? '';
+                    if (url.isEmpty) return null;
+                    if (TrailerLauncher.parseHttpUri(url) == null) {
+                      return 'Enter a valid http/https trailer link';
                     }
                     return null;
                   },
@@ -247,17 +333,59 @@ class _MovieFormScreenState extends State<MovieFormScreen> {
                   ),
                   validator: (v) => _positiveNumber(v),
                 ),
+                const SizedBox(height: 16),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Release Status',
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _ReleaseStatusOption(
+                        label: 'Now Showing',
+                        icon: Icons.local_movies_rounded,
+                        selected: _releaseStatus == MovieModel.statusNowShowing,
+                        activeColor: AppColors.success,
+                        onTap: () => setState(
+                          () => _releaseStatus = MovieModel.statusNowShowing,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _ReleaseStatusOption(
+                        label: 'Coming Soon',
+                        icon: Icons.upcoming_rounded,
+                        selected: _releaseStatus == MovieModel.statusComingSoon,
+                        activeColor: AppColors.gold,
+                        onTap: () => setState(
+                          () => _releaseStatus = MovieModel.statusComingSoon,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
                 SwitchListTile(
-                  title: const Text('Featured'),
-                  subtitle: const Text('Show in the Featured section'),
+                  title: const Text('Show in Home Card (Featured)'),
+                  subtitle: const Text(
+                    'Display this movie in the Home Featured Premieres cards',
+                  ),
                   value: _isFeatured,
                   activeThumbColor: AppColors.primary,
                   onChanged: (v) => setState(() => _isFeatured = v),
                 ),
                 SwitchListTile(
                   title: const Text('Popular'),
-                  subtitle: const Text('Show in the Popular section'),
+                  subtitle: const Text('Prioritize in Now Showing'),
                   value: _isPopular,
                   activeThumbColor: AppColors.primary,
                   onChanged: (v) => setState(() => _isPopular = v),
@@ -270,6 +398,71 @@ class _MovieFormScreenState extends State<MovieFormScreen> {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReleaseStatusOption extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final Color activeColor;
+  final VoidCallback onTap;
+
+  const _ReleaseStatusOption({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.activeColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+          decoration: BoxDecoration(
+            color: selected
+                ? activeColor.withValues(alpha: 0.16)
+                : AppColors.surfaceHigh,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: selected
+                  ? activeColor.withValues(alpha: 0.75)
+                  : AppColors.outline,
+              width: selected ? 1.4 : 1.0,
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 18,
+                color: selected ? activeColor : AppColors.textSecondary,
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: selected ? activeColor : AppColors.textSecondary,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

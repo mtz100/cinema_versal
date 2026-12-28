@@ -19,13 +19,17 @@ class PosterImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (url.trim().isEmpty) return _fallback();
+    final cleanUrl = url.trim();
+    if (cleanUrl.isEmpty || !cleanUrl.startsWith('http')) return _fallback();
 
     return CachedNetworkImage(
-      imageUrl: url,
+      imageUrl: cleanUrl,
       width: width,
       height: height,
       fit: fit,
+      // Downscale image decoding to prevent memory spikes and UI thread freezes.
+      memCacheWidth: 500,
+      maxWidthDiskCache: 800,
       placeholder: (_, _) => _fallback(loading: true),
       errorWidget: (_, _, _) => _fallback(),
     );
